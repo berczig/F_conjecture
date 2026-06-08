@@ -1,0 +1,13 @@
+numpy>=1.24
+scipy>=1.11
+torch>=2.1
+tqdm>=4.66
+numba>=0.59
+matplotlib>=3.8
+rich>=13.7
+schedulefree>=1.4
+x-transformers>=1.34
+flow-matching>=1.0
+nicegui>=2.5
+ffmpeg-python>=0.2
+pytest>=7.4

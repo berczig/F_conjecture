@@ -1,0 +1,515 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{array}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\newtheorem{definition}{Definition}[section]
+\newtheorem{remark}[definition]{Remark}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{claim}[definition]{Claim}
+\newtheorem{example}[definition]{Example}
+
+\newcommand{\Mbar}{\overline{M}}
+\newcommand{\Cone}{\operatorname{Cone}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\dimface}{\operatorname{dimface}}
+\newcommand{\Q}{\mathcal{Q}}
+\newcommand{\B}{\mathcal{B}}
+\newcommand{\Fset}{\mathcal{F}}
+\newcommand{\Pairs}{\mathcal{P}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\one}{\mathbf{1}}
+
+\title{A dual-cone FlowBoost strategy for the strong \(F\)-conjecture on \(\Mbar_{0,9}\)}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+This note gives a self-contained description of a concrete dual-cone strategy for using FlowBoost to study the strong \(F\)-conjecture for \(\Mbar_{0,9}\). We use the recent Mellit-Fedorchuk reformulation of the problem in terms of effective pairwise balanced designs (PBDs), together with their support-reduction principle: if the dual strong \(F\)-conjecture fails, then there is an extremal effective PBD outside the cone of \(F\)-curves whose support is noncritical. We would like to us the FlowBoost philosophy: learn a generator for promising candidates, keep exact feasibility inside the loop, and repeatedly improve the candidate distribution using exact scores and local search. We explain the conjecture, the relevant divisor- and curve-side objects, the dual reformulation, the exact linear programs to be used as oracles, and a two-stage FlowBoost pipeline specified for \(n=9\): first search over supports of PBDs which are non-critical, then search over actual effective PBD rays carried by those supports and find patterns of possible counterexamples or find evidence that such a countrrexample can't exist with that support.  I tried to write this note so that both the algebraic-geometric and the ML sides are explicit.
+
+\section{What problem are we trying to solve?}
+
+The moduli space \(\Mbar_{0,n}\) parametrizes stable genus-\(0\) curves with \(n\) marked points. It has a rich birational geometry, and one of the central open questions in this area is the \emph{\(F\)-conjecture}. In genus \(0\), one convenient formulation is:
+\begin{quote}
+A divisor on \(\Mbar_{0,n}\) is nef if and only if it has nonnegative intersection with every \(F\)-curve.
+\end{quote}
+A divisor with nonnegative intersection against every \(F\)-curve is called \emph{\(F\)-nef}. A stronger statement, often called the \emph{strong \(F\)-conjecture}, says that every \(F\)-nef divisor should already be an effective combination of boundary divisors. Pixton constructed a counterexample for \(n=12\), and by pullback this yields counterexamples for all \(n \ge 12\). Mellit and Fedorchuk proved the strong \(F\)-conjecture for \(n=8\). Thus \(n=9\) is one of the first unresolved cases between the proven and disproven ranges \cite{Pixton2011,MF2025}.
+
+This note focuses on a very specific way to attack \(n=9\): not on the divisor side, but on the \emph{dual cone side}, where the problem becomes a structured search over weighted set systems. That dual reformulation is the one that most naturally matches the FlowBoost template \cite{FlowBoost2026,MF2025}.
+
+\section{The divisor-side conjecture in concrete terms}
+
+\subsection{Boundary divisors}
+
+Fix \(n \ge 4\). A boundary divisor on \(\Mbar_{0,n}\) is indexed by a proper 2-part partition
+\[
+[n] = S \sqcup S^c, \qquad 2 \le |S| \le n-2.
+\]
+It is denoted by \(\Delta_S = \Delta_{S,S^c}\), with the convention \(\Delta_S = \Delta_{S^c}\). These divisors span the boundary cone in \(\operatorname{Pic}(\Mbar_{0,n}) \otimes \R\).
+
+An \emph{effective boundary divisor} is a divisor of the form
+\[
+D = \sum_S a_S \Delta_S, \qquad a_S \ge 0.
+\]
+The strong \(F\)-conjecture asks whether every \(F\)-nef divisor is numerically (or \(\Q\)-linearly) equivalent to such a divisor \cite{Pixton2011,MF2025}.
+
+\subsection{\(F\)-curves}
+
+An \(F\)-curve is a 1-dimensional boundary stratum. Equivalently, it is obtained from a partition
+\[
+[n] = A_1 \sqcup A_2 \sqcup A_3 \sqcup A_4
+\]
+into four nonempty parts by taking a moving 4-pointed rational spine and attaching to the four marked points four fixed rational tails carrying the marks in \(A_1,A_2,A_3,A_4\). We denote its numerical class by
+\[
+F_{A_1,A_2,A_3,A_4}.
+\]
+These are the curves against which \(F\)-nefness is tested.
+
+For a proper boundary divisor \(\Delta_S\), the intersection with an \(F\)-curve is particularly simple:
+\[
+\Delta_S \cdot F_{A_1,A_2,A_3,A_4} =
+\begin{cases}
+1, & S = A_i \cup A_j \text{ for some } i \ne j,\\
+-1, & S = A_i \text{ for some } i \text{ and } S \text{ still defines a boundary divisor},\\
+0, & \text{otherwise.}
+\end{cases}
+\]
+This is the combinatorial formula that makes the problem computationally tractable \cite{Pixton2011}.
+
+\subsection{\(F\)-nef divisors and the strong \(F\)-conjecture}
+
+\begin{definition}
+A divisor class \(D\) on \(\Mbar_{0,n}\) is \emph{\(F\)-nef} if
+\[
+D \cdot C \ge 0
+\]
+for every \(F\)-curve class \(C\).
+\end{definition}
+
+\begin{definition}[Strong \(F\)-conjecture]
+For fixed \(n\), the strong \(F\)-conjecture says: every \(F\)-nef divisor on \(\Mbar_{0,n}\) is a \(\Q\)-linear combination of boundary divisors with nonnegative coefficients.
+\end{definition}
+
+For \(n=9\), the conjecture is therefore:
+\begin{quote}
+Every divisor on \(\Mbar_{0,9}\) that has nonnegative intersection with every \(F\)-curve should lie in the effective boundary cone.
+\end{quote}
+
+\section{The dual reformulation via effective PBDs}
+
+The Mellit-Fedorchuk paper gives a reformulation of the strong \(F\)-conjecture on the \emph{curve side}. This is the crucial bridge to a FlowBoost search strategy \cite{MF2025}.
+
+\subsection{Effective pairwise balanced designs}
+
+Fix the distinguished label \(9\), and write \([8]=\{1,\dots,8\}\).
+
+\begin{definition}
+A \emph{pairwise balanced design} (PBD) of index \(r\) on \([8]\) is a weighted multiset of proper subsets
+\[
+\{S \subsetneq [8] : S \ne \varnothing\}
+\]
+with nonnegative weights such that every pair \(\{i,j\} \subset [8]\) is contained in total weight exactly \(r\).
+\end{definition}
+
+In coordinates, if we attach a weight \(x_S \ge 0\) to each block \(S\), the pair-balance condition is
+\[
+\sum_{S \supset \{i,j\}} x_S = r
+\qquad\text{for every pair } 1 \le i < j \le 8.
+\]
+If all \(x_S\) are integers, this is literally a weighted design. For cone membership, rational or real weights are enough.
+
+\subsection{Reduced coordinates for \(n=9\)}
+
+For the dual cone to the effective boundary cone, only the true boundary coordinates matter. So we work with
+\[
+\B := \{S \subset [8] : 2 \le |S| \le 7\}.
+\]
+These are exactly the subsets corresponding to proper boundary divisors \(\Delta_S\) on \(\Mbar_{0,9}\). Their number is
+\[
+|\B| = \sum_{k=2}^{7} \binom{8}{k} = 246.
+\]
+We also write
+\[
+\Pairs := \bigl\{\{i,j\} : 1 \le i < j \le 8\bigr\}, \qquad |\Pairs| = \binom{8}{2} = 28.
+\]
+Define the pair-incidence matrix
+\[
+A \in \{0,1\}^{28 \times 246}, \qquad A_{\{i,j\},S} = \mathbf 1_{\{i,j\}\subset S}.
+\]
+Then the reduced effective PBD cone for \(n=9\) can be written as
+\[
+\Q := \bigl\{x \in \R_{\ge 0}^{246} : Ax = r\one \text{ for some } r \ge 0\bigr\}.
+\]
+Because \(\Q\) is a cone, we can normalize the scale and work on the slice
+\[
+\Q_1 := \{x \in \R_{\ge 0}^{246} : Ax = \one\}.
+\]
+A nonzero point of \(\Q\) and a point of \(\Q_1\) determine the same ray.
+
+\subsection{Why this is the right dual cone}
+
+Mellit and Fedorchuk show that the PBD cone is precisely the dual of the effective boundary cone. Therefore the dual strong \(F\)-conjecture says:
+\begin{quote}
+Every effective PBD on \([8]\) is an effective combination of \(F\)-curve classes.
+\end{quote}
+Equivalently,
+\[
+\mathrm{PBDcone}(9) \subset \Cone(\text{\(F\)-curves in } N_1(\Mbar_{0,9})).
+\]
+This is the exact dual statement of the divisor-side strong \(F\)-conjecture for \(\Mbar_{0,9}\) \cite{MF2025}.
+
+\subsection{The \(F\)-curve cone in reduced coordinates}
+
+Let \(\Fset\) be the set of all \(F\)-curves on \(\Mbar_{0,9}\). There are
+\[
+S(9,4)=7770
+\]
+unlabeled partitions of \([9]\) into four nonempty parts, so there are 7770 \(F\)-curve classes before quotienting by symmetry.
+
+For each \(F \in \Fset\), let
+\[
+M_{\bullet,F} \in \Z^{246}
+\]
+be its reduced boundary-intersection vector, whose \(S\)-th coordinate is \(\Delta_S \cdot F\). Collecting these columns gives a matrix
+\[
+M \in \Z^{246 \times 7770}.
+\]
+Then the cone of \(F\)-curves in reduced coordinates is simply
+\[
+P := \{M\lambda : \lambda \in \R_{\ge 0}^{7770}\}.
+\]
+Thus the dual strong \(F\)-conjecture for \(n=9\) becomes the cone inclusion
+\[
+\Q \subset P.
+\]
+
+\section{The Mellit-Fedorchuk support reduction principle}
+
+The support of a candidate effective PBD is the set of boundary coordinates where it is positive.
+
+\begin{definition}
+For \(x \in \Q\), define
+\[
+\supp(x) := \{S \in \B : x_S > 0\}.
+\]
+\end{definition}
+
+The key idea of Mellit-Fedorchuk is that one should not search all extremal rays of \(\Q\). One should search only those with \emph{noncritical support}.
+
+\begin{definition}
+A subset \(J \subset \B\) is called \emph{critical} if there exists a nonzero effective combination of \(F\)-curves,
+\[
+v = \sum_{F \in \Fset} \lambda_F F, \qquad \lambda_F \ge 0,
+\]
+such that
+\[
+\Delta_S \cdot v \le 0 \qquad \text{for every } S \notin J.
+\]
+\end{definition}
+
+The meaning is simple: if \(x\) is an effective PBD with support \(J\), and \(J\) is critical, then one can subtract a small positive multiple of \(v\) from \(x\) without creating any negative coordinate outside \(J\). So a critical support is not the support one expects for a genuinely new extremal obstruction.
+
+The support-reduction result of Mellit-Fedorchuk can be paraphrased as follows:
+\begin{quote}
+If \(\Q \not\subset P\), then there exists an extremal ray \(x \in \Q \setminus P\) whose support is \emph{not critical}.
+\end{quote}
+This is the theorem-guided reason to search over supports first \cite[Prop.~6.6]{MF2025}.
+
+\section{FlowBoost strategy}
+
+FlowBoost was designed for the following pattern: start from a family of reasonably good configurations, learn a generator that proposes new candidates, score them with an exact oracle, locally improve them, and then feed the improved candidates back into the model. The three main ingredients: geometry-aware sampling, reward-guided fine-tuning, and local search \cite{FlowBoost2026}.
+
+In the present problem, the objects are no longer point clouds or packings. They are polyhedral-combinatorial objects:
+\begin{itemize}[leftmargin=1.5em]
+    \item a \textbf{support} \(J \subset \B\), or a soft mask \(m \in [0,1]^{246}\), and
+    \item a \textbf{feasible weight vector} \(x \in \Q_1(J)\), where
+    \[
+    \Q_1(J) := \{x \in \R_{\ge 0}^{246} : x_S=0 \text{ for } S \notin J,\ Ax=\one\}.
+    \]
+\end{itemize}
+
+This is a very good match to the FlowBoost philosophy, the whole strategy has 2 Stages:
+\begin{enumerate}[leftmargin=1.6em]
+    \item Search for a \emph{support pattern} \(J\) that can actually carry an effective PBD and is \emph{not critical}. This is Stage 1.
+    \item Once such a support is found, search inside that support for a concrete effective PBD ray \(x\), preferably one that is sparse, close to extremal, and hard to write as a sum of \(F\)-curves. This is Stage 2.
+    \item Every decision is checked by an exact LP. The neural model proposes then the LP certifies.
+\end{enumerate}
+
+In plain language, the score function should reward candidates that are mathematically \emph{dangerous}: they satisfy the pair-balance equations, they survive the noncritical-support filter and they look like rays that could conceivably lie outside the \(F\)-curve cone.
+
+\subsection{Stage 1: support search}
+
+\paragraph{State.}
+A state is either a hard support \(J \subset \B\) or a soft mask
+\[
+m=(m_S)_{S\in\B} \in [0,1]^{246}.
+\]
+The model outputs probabilities or logits for turning each boundary subset on or off.
+
+\paragraph{Exact oracle 1: can this support carry an effective PBD?}
+Given \(J\), solve the feasibility LP
+\begin{equation}
+\label{eq:pbd-feasibility}
+\text{find } x_S \ge 0 \ (S\in J) \text{ such that }
+\sum_{S\in J\, :\, \{i,j\}\subset S} x_S = 1
+\quad \forall\, \{i,j\} \in \Pairs.
+\end{equation}
+If feasible, then \(J\) supports a point of \(\Q_1\). If infeasible, then \(J\) is impossible and should receive a very low score.
+
+\paragraph{Exact oracle 2: is the support critical?}
+Given \(J\), solve the criticality LP
+\begin{equation}
+\label{eq:criticality-lp}
+\text{find } \lambda_F \ge 0 \ (F\in \Fset), \quad \sum_{F\in\Fset} \lambda_F = 1,
+\end{equation}
+subject to
+\begin{equation}
+\label{eq:criticality-ineq}
+\sum_{F\in\Fset} \lambda_F\, M_{S,F} \le 0
+\qquad \forall\, S \notin J.
+\end{equation}
+If this LP is feasible, then \(J\) is critical. If infeasible, then \(J\) is noncritical.
+
+The normalization \(\sum_F \lambda_F=1\) just rules out the zero solution.
+
+\paragraph{A recommended support score.}
+A simple exact score is
+\begin{equation}
+\label{eq:support-score}
+R_1(J) =
+\begin{cases}
+-C_{\mathrm{bad}}, & \text{if \eqref{eq:pbd-feasibility} is infeasible},\\[0.4em]
+-C_{\mathrm{crit}} - \mu |J|, & \text{if \eqref{eq:pbd-feasibility} is feasible but \eqref{eq:criticality-lp}-\eqref{eq:criticality-ineq} is feasible},\\[0.4em]
+C_{\mathrm{good}} - \mu |J| - \nu \, \dim \Q_1(J), & \text{if \(J\) is feasible and noncritical}.
+\end{cases}
+\end{equation}
+Here:
+\begin{itemize}[leftmargin=1.5em]
+    \item \(C_{\mathrm{bad}}\) is a large penalty for impossible supports;
+    \item \(C_{\mathrm{crit}}\) is a large penalty for critical supports;
+    \item \(|J|\) penalizes bloated supports;
+    \item \(\dim \Q_1(J)\) favors supports whose normalized feasible slice is small, hence closer to an extremal ray.
+\end{itemize}
+
+Since
+\[
+\Q_1(J)=\{x\in\R_{\ge 0}^{246}: x_S=0 \text{ for } S\notin J,\ A_Jx=\one\},
+\]
+a convenient proxy is
+\[
+\dim \Q_1(J) \approx |J| - \rank(A_J),
+\]
+where \(A_J\) is the submatrix of \(A\) with columns in \(J\).
+
+\paragraph{What does local search mean in Stage 1?}
+Local search means: start from one support \(J\), make a \emph{small edit}, and keep it if the score improves. Typical edits are:
+\begin{itemize}[leftmargin=1.5em]
+    \item toggle one subset \(S\) on or off;
+    \item swap one active subset with one inactive subset;
+    \item add or remove a small cluster of subsets sharing a pair \(\{i,j\}\);
+    \item relabel a promising support by a random permutation in \(S_8\).
+\end{itemize}
+This is the discrete analogue of the ``small perturbation + local repair'' step in the original FlowBoost pipeline \cite{FlowBoost2026}.
+
+\subsection{Stage 2: search for an actual extremal effective PBD ray}
+
+Once Stage 1 has produced a feasible noncritical support \(J\), we search for a concrete ray inside
+\[
+\Q_1(J)=\{x\in \R_{\ge 0}^{246}: x_S=0\text{ for }S\notin J,\ Ax=\one\}.
+\]
+
+\paragraph{State.}
+The state is the coefficient vector \(x\in\Q_1(J)\).
+
+\paragraph{Geometry-aware sampling in this setting.}
+In the original FlowBoost paper, geometry-aware sampling means that the generator never strays far from the feasible region because a projection step is inserted into the generation loop \cite{FlowBoost2026}. Here the feasible region is polyhedral and explicit, so the projection is clean:
+\begin{equation}
+\label{eq:projection}
+\Pi_{\Q_1(J)}(z) := \arg\min_{x\in \Q_1(J)} \|x-z\|_2^2.
+\end{equation}
+Thus after every generative update we project back onto the affine pair-balance slice together with the nonnegative orthant.
+
+\paragraph{Two useful exact scores on rays.}
+There are two exact quantities to measure.
+
+\smallskip
+\noindent\textbf{(a) Extremality score.}
+We want rays that are close to vertices of the normalized polytope \(\Q_1(J)\). A simple proxy is
+\begin{equation}
+\label{eq:extremality-score}
+\mathrm{Ext}(x) := - \dim(\text{smallest face of }\Q_1(J)\text{ containing }x).
+\end{equation}
+In practice one can approximate this by counting how many coordinates are numerically zero, or by the dimension of the active-face linear system.
+
+\smallskip
+\noindent\textbf{(b) Decomposition residual with respect to \(F\)-curves.}
+To check whether \(x\in P\), solve
+\begin{equation}
+\label{eq:decomposition-lp}
+\delta_F(x) := \min_{\lambda\ge 0} \|M\lambda - x\|_1.
+\end{equation}
+Then \(\delta_F(x)=0\) if and only if \(x\) lies in the cone of \(F\)-curves. If \(\delta_F(x)>0\), then \(x\) is a candidate counterexample and must be checked exactly in rational arithmetic.
+
+\paragraph{A recommended ray score.}
+A useful choice is
+\begin{equation}
+\label{eq:ray-score}
+R_2(x) = \alpha\, \mathrm{Ext}(x) + \beta\, \delta_F(x) - \gamma\, |\supp(x)|.
+\end{equation}
+Interpretation:
+\begin{itemize}[leftmargin=1.5em]
+    \item the first term favors rays near extremality;
+    \item the second term favors rays that are hard to decompose into \(F\)-curves;
+    \item the third term prefers sparse candidates, which are usually easier to analyze and often closer to extremal structure.
+\end{itemize}
+
+If the goal is purely \emph{proof search} rather than counterexample hunting, one can reduce the weight \(\beta\) and let the model prioritize sparse low-dimensional supports. If the goal is \emph{falsification}, one can increase \(\beta\).
+
+\paragraph{What does local search mean in Stage 2?}
+Local search now means small moves that preserve pair-balance. The linear equations are
+\[
+Ax=\one.
+\]
+So a natural local move is a \emph{trade vector}
+\[
+t \in \ker(A_J),
+\]
+which changes the weights without changing pair counts. One updates by
+\[
+x' = \Pi_{\Q_1(J)}(x + \varepsilon t),
+\]
+for a small step size \(\varepsilon\). In plain language: move weight from some blocks to some other blocks in a way that keeps every pair covered equally often, then project back to nonnegativity. This is the exact analogue of a local geometric repair move in ordinary FlowBoost.
+
+\section{How the full FlowBoost loop would look}
+
+We now rewrite the whole dual-cone strategy in the language of FlowBoost.
+
+\subsection{Initialization}
+
+FlowBoost needs an initial set of good candidates. For \(\Mbar_{0,9}\), a practical initial dataset can be built from:
+\begin{itemize}[leftmargin=1.5em]
+    \item random sparse supports repaired by the PBD feasibility LP \eqref{eq:pbd-feasibility};
+    \item supports coming from small nonnegative sums of \(F\)-curve columns of \(M\);
+    \item random points of \(\Q_1\) obtained by solving \eqref{eq:pbd-feasibility} with random linear objectives;
+    \item local-search refinements of the above, scored by \eqref{eq:support-score} and \eqref{eq:ray-score}.
+\end{itemize}
+Only the top part of this pool is kept, just as in FlowBoost's original initialization stage \cite{FlowBoost2026}.
+
+\subsection{Learning model}
+
+A natural architecture is permutation-equivariant under relabeling of \([8]\). One can represent each boundary subset \(S\in\B\) by its 8-bit incidence vector together with simple features such as \(|S|\). Then:
+\begin{itemize}[leftmargin=1.5em]
+    \item the \textbf{support model} outputs a soft mask \(m\in[0,1]^{246}\);
+    \item the \textbf{ray model} outputs a coefficient vector \(x\in\R^{246}\), which is projected to \(\Q_1(J)\) by \eqref{eq:projection}.
+\end{itemize}
+Random relabelings by \(S_8\) should be used as data augmentation throughout training.
+
+\subsection{Closed-loop update}
+
+Each outer round consists of:
+\begin{enumerate}[leftmargin=1.8em]
+    \item sample supports from the current support model;
+    \item evaluate them with the exact LPs \eqref{eq:pbd-feasibility} and \eqref{eq:criticality-lp}-\eqref{eq:criticality-ineq};
+    \item refine the best supports by Stage 1 local search;
+    \item condition on the best noncritical supports and sample rays in \(\Q_1(J)\);
+    \item evaluate those rays using \eqref{eq:decomposition-lp} and the extremality proxy \eqref{eq:extremality-score};
+    \item refine them by trade-based local search;
+    \item fine-tune the models so that high-scoring candidates become more likely.
+\end{enumerate}
+This is exactly the FlowBoost recipe: generate, score, locally improve, and push the model toward the improved candidates \cite{FlowBoost2026}.
+
+%\section{What the score function means in plain language}
+
+%Since the user explicitly asked for simple language, here is the same strategy without formulas.
+
+%\begin{itemize}[leftmargin=1.5em]
+%    \item \textbf{Support score:} ``Can this pattern of allowed boundary subsets actually host an effective PBD? If yes, is it one of the supports that Proposition 6.6 tells us to care about, namely a noncritical one? Among those, is it reasonably small and close to defining a single ray?''
+%    \item \textbf{Ray score:} ``Inside this support, did we find a sparse candidate design that looks extremal, and is it hard to express as a nonnegative sum of \(F\)-curves?''
+ %   \item \textbf{Local search:} ``Take a current candidate and make tiny edits. On supports, switch a few subsets on and off. On weights, shift mass among blocks without breaking the pair-balance equations. Keep the edit only if the exact LP-based score gets better.''
+%\end{itemize}
+
+%This is the cleanest way to transplant FlowBoost from continuous geometry to the \(\Mbar_{0,9}\) dual-cone problem.
+
+\section{Why this strategy could plausibly succeed for \(n=9\)}
+
+The search space is enormous: a raw support search ranges over \(2^{246}\) masks, and direct extremal-ray enumeration is already known to blow up quickly in nearby cases \cite{MF2025}. The support-reduction theorem says we only need to care about a much smaller theorem-guided subset: supports that are both PBD-feasible and noncritical. This is exactly the kind of rare-structure discovery problem for which FlowBoost was designed \cite{FlowBoost2026}.
+
+There are two possible outcomes.
+\begin{enumerate}[leftmargin=1.8em]
+    \item \textbf{Counterexample outcome.} The model finds \(x\in \Q_1\) with \(\delta_F(x)>0\), and exact rational verification confirms that \(x\notin P\). Then this gives a counterexample to the strong \(F\)-conjecture for \(\Mbar_{0,9}\).
+    \item \textbf{Proof-oriented outcome.} The model learns the landscape of noncritical supports so well that the remaining exact search becomes finite and manageable, and every surviving ray is certified to lie in \(P\). Then one gets a proof of the strong \(F\)-conjecture for \(\Mbar_{0,9}\).
+\end{enumerate}
+
+The essential point is that the ML system is not asked to certify the theorem by itself. It is asked to discover and prioritize the rare supports and rays that matter. The certification step remains exact.
+
+\section{Implementation for \(n=9\) and summary}
+
+For convenience, here is the concrete data for the \(n=9\) run.
+
+\begin{center}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.28\linewidth} >{\raggedright\arraybackslash}p{0.62\linewidth}}
+\toprule
+Object & Value / meaning \\
+\midrule
+Boundary coordinates & \(\B = \{S\subset [8]: 2\le |S|\le 7\}\), so \(|\B|=246\). \\
+Pair constraints & \(\Pairs = \{\{i,j\}:1\le i<j\le 8\}\), so \(|\Pairs|=28\). \\
+PBD feasibility matrix & \(A \in \{0,1\}^{28\times 246}\), with \(A_{\{i,j\},S}=1\) iff \(\{i,j\}\subset S\). \\
+\(F\)-curve matrix & \(M \in \Z^{246\times 7770}\), columns are reduced boundary-intersection vectors of all \(F\)-curves. \\
+Stage 1 exact checks & LP \eqref{eq:pbd-feasibility} and LP \eqref{eq:criticality-lp}-\eqref{eq:criticality-ineq}. \\
+Stage 2 exact checks & projection \eqref{eq:projection} and decomposition LP \eqref{eq:decomposition-lp}. \\
+Stage 1 local search & toggle/swap a few support coordinates; keep improving moves. \\
+Stage 2 local search & trade moves in \(\ker(A_J)\), then project back to \(\Q_1(J)\). \\
+Main theorem-guided filter & only feasible, noncritical supports matter. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The dual-cone strategy for \(\Mbar_{0,9}\) is therefore the following.
+
+\begin{enumerate}[leftmargin=1.8em]
+    \item Reformulate the strong \(F\)-conjecture as the inclusion
+    \[
+    \mathrm{PBDcone}(9) \subset \Cone(\text{\(F\)-curves}).
+    \]
+    \item Use Mellit-Fedorchuk's support reduction: if the inclusion fails, there is a counterexample ray with noncritical support.
+    \item Use FlowBoost Stage 1 to learn which supports are both PBD-feasible and noncritical.
+    \item Use FlowBoost Stage 2 to learn which rays inside those supports are sparse, extremal, and hard to decompose into \(F\)-curves.
+    \item Keep exact LP and rational verification in the loop at every stage.
+\end{enumerate}
+
+In short: \emph{the mathematics tells us where the dangerous objects must live; FlowBoost is used to learn that dangerous region of the search space quickly.}
+
+\begin{thebibliography}{99}
+
+\bibitem{FlowBoost2026}
+G.~B\'erczi, B.~Hashemi, and J.~Kl\"uver,
+\newblock \emph{Flow-based Extremal Mathematical Structure Discovery},
+\newblock arXiv:2601.18005, 2026.
+
+\bibitem{Pixton2011}
+A.~Pixton,
+\newblock \emph{A non-boundary nef divisor on \(\Mbar_{0,12}\)},
+\newblock arXiv:1112.5512, 2011.
+
+\bibitem{MF2025}
+M.~Fedorchuk and A.~Mellit,
+\newblock \emph{Symmetric and non-symmetric F-conjectures are equivalent},
+\newblock arXiv:2507.12434, 2025.
+
+\end{thebibliography}
+
+\end{document}
